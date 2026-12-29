@@ -13,9 +13,10 @@
 %%                                 cache_read => Rate}}}
 %% Rates are USD per 1,000,000 tokens.
 %%
-%% openai and opensource: cache_read is already inside in, and reasoning is
-%% already inside out. Bill (in - cache_read) at the input rate, cache_read
-%% at the cache rate, and out at the output rate.
+%% openai and opensource: cache_read and cache_write are already inside in,
+%% and reasoning is already inside out. Bill (in - cache_read - cache_write)
+%% at the input rate, cache_read at the cache rate, cache_write at 1.25x
+%% input, and out at the output rate.
 %% anthropic: in, cache_read, cache_write, and out are separate buckets.
 %%            cache_write_1h is the part of cache_write stored for 1 hour
 %%            (2x input). The rest is a 5-minute write (1.25x input).
@@ -67,8 +68,10 @@ priced(Provider, Usage, Rates) ->
                            cache_write_cost(Usage, Use) +
                            tokens(Out, out, Use);
                        _ ->
-                           tokens(max(0, In - Cache), in, Use) +
+                           Write = num(cache_write, Usage),
+                           tokens(max(0, In - Cache - Write), in, Use) +
                            tokens(Cache, cache_read, Use) +
+                           cache_write_cost(Usage, Use) +
                            tokens(Out, out, Use)
                    end,
             {ok, Cost}

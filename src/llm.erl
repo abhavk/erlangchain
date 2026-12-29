@@ -60,8 +60,8 @@
 %%              reasoning: subset of out. OpenAI and OpenRouter report reasoning_tokens.
 %%              Anthropic reports output_tokens_details.thinking_tokens.
 %%              cost_usd is present when pricing is on and a rate is known.
-%%              cache_write and cache_write_1h: Anthropic only. cache_write_1h
-%%              is the 1-hour portion of cache_write.
+%%              cache_write: Anthropic and OpenAI. For OpenAI it is a subset of in.
+%%              cache_write_1h: Anthropic only, the 1-hour portion of cache_write.
 %%              An assistant map may also include thinking => [Block].
 %%              Those blocks are sent back on the next turn.
 %%              The field is left off when the model sent no thinking.
@@ -421,20 +421,24 @@ parse_anthropic_usage(Resp) ->
 
 parse_openai_responses_usage(Resp) ->
     case maps:get(<<"usage">>, Resp, null) of
-        null -> #{in => 0, out => 0, cache_read => 0, reasoning => 0};
+        null -> #{in => 0, out => 0, cache_read => 0, cache_write => 0,
+                  reasoning => 0};
         U    ->
-            Cached = case maps:get(<<"input_tokens_details">>, U, null) of
-                         null -> 0;
-                         D    -> maps:get(<<"cached_tokens">>, D, 0)
-                     end,
+            {Cached, Written} =
+                case maps:get(<<"input_tokens_details">>, U, null) of
+                    null -> {0, 0};
+                    D    -> {maps:get(<<"cached_tokens">>, D, 0),
+                             maps:get(<<"cache_write_tokens">>, D, 0)}
+                end,
             Reasoning = case maps:get(<<"output_tokens_details">>, U, null) of
                            null -> 0;
                            D2   -> maps:get(<<"reasoning_tokens">>, D2, 0)
                        end,
-            #{in         => maps:get(<<"input_tokens">>, U, 0),
-              out        => maps:get(<<"output_tokens">>, U, 0),
-              cache_read => Cached,
-              reasoning  => Reasoning}
+            #{in          => maps:get(<<"input_tokens">>, U, 0),
+              out         => maps:get(<<"output_tokens">>, U, 0),
+              cache_read  => Cached,
+              cache_write => Written,
+              reasoning   => Reasoning}
     end.
 
 %%--- OpenRouter (OpenAI-compatible Chat Completions) ----------------
